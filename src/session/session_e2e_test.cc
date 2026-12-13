@@ -810,6 +810,46 @@ int main() {
     Report(!replaced, "変換候補の窓は触らない", "差し替えてしまった");
     ReportEq("変換候補のまま", "ぢsこrっで",
              output.candidate_window().candidate(0).value());
+
+  // [回帰検証] 日本語の直後に残った打ちかけの英字 1 文字 ("せっs") は、まだ
+  // かなになっていない音なので窓に流さない。ただし英単語 ("明日はgoogle") は
+  // かなの直後でも本物の語なので、これまで通り差し替える。
+  {
+    mozc::commands::Output half_typed;
+    mozc::commands::CandidateWindow* window =
+        half_typed.mutable_candidate_window();
+    window->set_category(mozc::commands::SUGGESTION);
+    window->set_size(1);
+    window->set_position(0);
+    mozc::commands::CandidateWindow::Candidate* raw = window->add_candidate();
+    raw->set_index(0);
+    raw->set_id(11);
+    raw->set_value("ぢsこrっで");
+    const bool replaced = Session::SyncPassiveSuggestionWithMeltypeDisplay(
+        /*display_rewritten=*/true, "せっs", &half_typed);
+    Report(!replaced, "打ちかけの英字 1 文字は窓に流さない",
+           "差し替えてしまった");
+    ReportEq("打ちかけの英字では元の候補のまま", "ぢsこrっで",
+             half_typed.candidate_window().candidate(0).value());
+
+    mozc::commands::Output protected_word;
+    mozc::commands::CandidateWindow* word_window =
+        protected_word.mutable_candidate_window();
+    word_window->set_category(mozc::commands::SUGGESTION);
+    word_window->set_size(1);
+    word_window->set_position(0);
+    mozc::commands::CandidateWindow::Candidate* word_raw =
+        word_window->add_candidate();
+    word_raw->set_index(0);
+    word_raw->set_id(12);
+    word_raw->set_value("ぢsこrっで");
+    const bool word_replaced = Session::SyncPassiveSuggestionWithMeltypeDisplay(
+        /*display_rewritten=*/true, "明日はgoogle", &protected_word);
+    Report(word_replaced, "かなの直後の英単語は差し替える",
+           "差し替えなかった");
+    ReportEq("かなの直後の英単語", "明日はgoogle",
+             protected_word.candidate_window().candidate(0).value());
+  }
   }
   // [修正検証] 辞書にある実在英単語と同じ綴りの日本語の助詞・形式名詞
   // (made=まで, demo=でも, tame=ため …) は、英単語の直後では英語同士の
