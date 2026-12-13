@@ -1266,9 +1266,15 @@ HRESULT TipEditSessionImpl::OnCompositionTerminated(
   if (terminating_context == context) {
     return S_OK;
   }
+  // Restore the previous value rather than clearing it: a nested callback for a
+  // different context must not disarm the outer context's guard, otherwise the
+  // outer context can be re-entered and recurse into a second SUBMIT.
   struct ResetTerminatingContext {
-    ~ResetTerminatingContext() { terminating_context = nullptr; }
-  } reset_terminating_context;
+    const ITfContext* previous;
+    explicit ResetTerminatingContext(const ITfContext* value)
+        : previous(value) {}
+    ~ResetTerminatingContext() { terminating_context = previous; }
+  } reset_terminating_context(terminating_context);
   terminating_context = context;
 
   // This callback is also the authoritative cleanup path when an application

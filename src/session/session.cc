@@ -6504,7 +6504,10 @@ bool Session::SyncPassiveSuggestionWithMeltypeDisplay(
                          (text[begin - 1] >= 'A' && text[begin - 1] <= 'Z'))) {
       --begin;
     }
-    return begin > 0 && begin < text.size() &&
+    // Exactly one letter: a longer run is a real word ("明日はgoogle"),
+    // while a single letter after kana is the half-typed syllable that
+    // could not be committed as Japanese.
+    return begin > 0 && text.size() - begin == 1 &&
            static_cast<unsigned char>(text[begin - 1]) >= 0x80;
   };
   DCHECK(output);
