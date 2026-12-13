@@ -205,15 +205,26 @@ uint32_t GetServerProcessIdImpl(HANDLE handle) {
 }
 
 void SafeCancelIO(HANDLE device_handle, OVERLAPPED *overlapped) {
-  if (::CancelIo(device_handle) == FALSE) {
+  // Cancel only the request that owns |overlapped|.  CancelIo would also
+  // cancel requests issued by other threads on the same pipe, whose buffers
+  // this function knows nothing about; CancelIoEx binds the cancellation to
+  // the exact overlapped structure that is about to be waited for below.
+  if (::CancelIoEx(device_handle, overlapped) == FALSE) {
     const DWORD cancel_error = ::GetLastError();
-    LOG(ERROR) << "Failed to CancelIo: " << cancel_error;
+    LOG(ERROR) << "Failed to CancelIoEx: " << cancel_error;
   }
 
-  // Wait for the completion of the on-going request forever. This is not
-  // _safe_ and should be fixed anyway.
-  // TODO(yukawa): Avoid INFINITE if possible.
-  ::WaitForSingleObject(GetEventHandleFromOverlapped(overlapped), INFINITE);
+  // Wait for the completion of that one request.  The wait is unbounded in
+  // theory, so log every couple of seconds: a stuck request then leaves a
+  // trail in the log instead of hanging the caller silently, and the buffer
+  // stays alive until the I/O really completes, which is what keeps this
+  // safe.
+  constexpr DWORD kCompletionWaitSliceMilliseconds = 2000;
+  const HANDLE completion = GetEventHandleFromOverlapped(overlapped);
+  while (::WaitForSingleObject(completion, kCompletionWaitSliceMilliseconds) ==
+         WAIT_TIMEOUT) {
+    LOG(WARNING) << "Waiting for a cancelled IPC request to complete";
+  }
 }
 
 IPCErrorType WaitForQuitOrIOImpl(HANDLE device_handle, HANDLE quit_event,

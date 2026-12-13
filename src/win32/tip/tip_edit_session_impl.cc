@@ -1254,6 +1254,23 @@ HRESULT TipEditSessionImpl::OnCompositionTerminated(
     return E_FAIL;
   }
 
+  // Terminating a composition submits a command synchronously, and that
+  // submission can itself end up terminating the composition again (the
+  // session answers with an empty preedit, the host closes the composition,
+  // and this callback runs once more).  Without a guard the two calls keep
+  // feeding each other and the text service stops answering, which the user
+  // experiences as a frozen IME that only recovers when the window loses
+  // focus.  The outermost call owns the submission; nested calls return
+  // immediately.
+  static thread_local const ITfContext* terminating_context = nullptr;
+  if (terminating_context == context) {
+    return S_OK;
+  }
+  struct ResetTerminatingContext {
+    ~ResetTerminatingContext() { terminating_context = nullptr; }
+  } reset_terminating_context;
+  terminating_context = context;
+
   // This callback is also the authoritative cleanup path when an application
   // terminates the composition externally.
   TipPrivateContext* private_context = text_service->GetPrivateContext(context);

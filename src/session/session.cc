@@ -6493,7 +6493,24 @@ bool Session::FocusHeldPassiveSuggestion(commands::Command* command) {
 bool Session::SyncPassiveSuggestionWithMeltypeDisplay(
     bool display_rewritten, const std::string& display_value,
     commands::Output* output) {
+  // A half-typed Latin letter inside a Japanese piece ("せっs") is not a
+  // reading: that value could not be committed as Japanese, and offering it
+  // would push an unfinished word in front of every real candidate.  Only a run
+  // that directly follows Japanese text qualifies; a trailing Latin word after
+  // a space or a fully Latin value is a real word and must keep displaying.
+  const auto has_half_typed_latin_tail = [](const std::string& text) {
+    std::size_t begin = text.size();
+    while (begin > 0 && ((text[begin - 1] >= 'a' && text[begin - 1] <= 'z') ||
+                         (text[begin - 1] >= 'A' && text[begin - 1] <= 'Z'))) {
+      --begin;
+    }
+    return begin > 0 && begin < text.size() &&
+           static_cast<unsigned char>(text[begin - 1]) >= 0x80;
+  };
   DCHECK(output);
+  if (has_half_typed_latin_tail(display_value)) {
+    return false;
+  }
   if (!display_rewritten || display_value.empty()) return false;
   if (!output->has_candidate_window()) return false;
   if (output->candidate_window().category() != commands::SUGGESTION) {

@@ -69,6 +69,21 @@ bool IsLowerAscii(char c) { return c >= 'a' && c <= 'z'; }
 
 bool IsUpperAscii(char c) { return c >= 'A' && c <= 'Z'; }
 
+// True when |c| is a UTF-8 continuation byte.  In a raw romaji buffer a kana or
+// kanji character is three bytes long, so the byte just before an ASCII run
+// being a continuation byte means "a non-ASCII character ends here".
+bool IsUtf8ContinuationByte(char c) {
+  const unsigned char b = static_cast<unsigned char>(c);
+  return b >= 0x80 && b <= 0xBF;
+}
+
+// True when |c| starts a three-byte character (kana, kanji or CJK
+// punctuation).  Half-width katakana and ASCII do not qualify.
+bool IsUtf8ThreeByteLead(char c) {
+  const unsigned char b = static_cast<unsigned char>(c);
+  return b >= 0xE0 && b <= 0xEF;
+}
+
 bool IsDigit(char c) { return c >= '0' && c <= '9'; }
 
 // 英単語のすぐ後ろに来たら日本語の頭とみなす文字。母音 (さ・し・す・せ・そ) と、
@@ -736,6 +751,26 @@ bool Context::IsEnglishSpan(std::string_view span, bool at_end, int before,
   if (!letters_only) {
     return dictionaries_.english.ContainsWord(lower) ||
            dictionaries_.proper.ContainsWord(lower);
+  }
+
+  // A short Latin run wedged between kana is a broken reading, not an English
+  // word.  "あidあ" and "にshtあ" used to keep `id` / `sht` as English because
+  // a 2-3 letter dictionary entry matched the middle of a kana buffer, so the
+  // run split the composition.  Genuine English inside Japanese keeps a kana
+  // boundary on at most one side ("これtab", "TEXTです"); words the user has
+  // already confirmed were handled above and still win.
+  if (span.size() <= 3 && !IsAcronymSpan(span)) {
+    const auto offset =
+        static_cast<std::size_t>(span.data() - input_.data());
+    const std::size_t after_offset = offset + span.size();
+    const bool kana_before =
+        offset > 0 && IsUtf8ContinuationByte(input_[offset - 1]);
+    const bool kana_after =
+        after_offset < input_.size() &&
+        IsUtf8ThreeByteLead(input_[after_offset]);
+    if (kana_before && kana_after) {
+      return false;
+    }
   }
 
   // 小文字の語の末尾が大文字 1 文字 (holoX → ほぉX になっていた)。
