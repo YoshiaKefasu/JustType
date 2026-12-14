@@ -719,6 +719,19 @@ UINT __stdcall WriteApValueRollback(MSIHANDLE msi_handle) {
   return ERROR_SUCCESS;
 }
 
+// Writes a diagnostic line to the installer log. Omaha's error channel is a
+// no-op in the OSS build, so without this a failing check leaves no trace.
+static void LogToMsiLog(MSIHANDLE msi_handle, const wchar_t* message) {
+  PMSIHANDLE record = MsiCreateRecord(1);
+  if (!record) {
+    return;
+  }
+  if (ERROR_SUCCESS != MsiRecordSetString(record, 0, message)) {
+    return;
+  }
+  MsiProcessMessage(msi_handle, INSTALLMESSAGE_INFO, record);
+}
+
 UINT __stdcall RegisterTIP(MSIHANDLE msi_handle) {
   DEBUG_BREAK_FOR_DEBUGGER();
   mozc::ScopedCOMInitializer com_initializer;
@@ -746,6 +759,7 @@ UINT __stdcall RegisterTIP(MSIHANDLE msi_handle) {
   if (!IsExistingFile(tip64_path)) {
     // Never register a COM server that does not exist: TSF would keep loading
     // the stale entry of the previous installation instead.
+    LogToMsiLog(msi_handle, L"RegisterTIP: 64-bit TIP DLL is missing");
     LOG_ERROR_FOR_OMAHA();
     UnregisterTIP(msi_handle);
     return ERROR_INSTALL_FAILURE;
@@ -755,6 +769,7 @@ UINT __stdcall RegisterTIP(MSIHANDLE msi_handle) {
       tip64_path.c_str(), tip64_path.length(),
       mozc::win32::COMServerBitness::k64bit);
   if (FAILED(result)) {
+    LogToMsiLog(msi_handle, L"RegisterTIP: RegisterCOMServer(64) failed");
     LOG_ERROR_FOR_OMAHA();
     UnregisterTIP(msi_handle);
     return ERROR_INSTALL_FAILURE;
@@ -764,6 +779,7 @@ UINT __stdcall RegisterTIP(MSIHANDLE msi_handle) {
   const std::wstring tip32_path =
       GetComponentPath(install_dir, mozc::kMozcTIP32);
   if (!IsExistingFile(tip32_path)) {
+    LogToMsiLog(msi_handle, L"RegisterTIP: 32-bit TIP DLL is missing");
     LOG_ERROR_FOR_OMAHA();
     UnregisterTIP(msi_handle);
     return ERROR_INSTALL_FAILURE;
@@ -772,6 +788,7 @@ UINT __stdcall RegisterTIP(MSIHANDLE msi_handle) {
       tip32_path.c_str(), tip32_path.length(),
       mozc::win32::COMServerBitness::k32bit);
   if (FAILED(result)) {
+    LogToMsiLog(msi_handle, L"RegisterTIP: RegisterCOMServer(32) failed");
     LOG_ERROR_FOR_OMAHA();
     UnregisterTIP(msi_handle);
     return ERROR_INSTALL_FAILURE;
@@ -783,6 +800,7 @@ UINT __stdcall RegisterTIP(MSIHANDLE msi_handle) {
   // 32-bit TIP DLL as it is always installed even on an ARM64 target.
   result = mozc::win32::TsfRegistrar::RegisterProfiles(tip32_path);
   if (FAILED(result)) {
+    LogToMsiLog(msi_handle, L"RegisterTIP: RegisterProfiles failed");
     LOG_ERROR_FOR_OMAHA();
     UnregisterTIP(msi_handle);
     return ERROR_INSTALL_FAILURE;
@@ -790,6 +808,7 @@ UINT __stdcall RegisterTIP(MSIHANDLE msi_handle) {
 
   result = mozc::win32::TsfRegistrar::RegisterCategories();
   if (FAILED(result)) {
+    LogToMsiLog(msi_handle, L"RegisterTIP: RegisterCategories failed");
     LOG_ERROR_FOR_OMAHA();
     UnregisterTIP(msi_handle);
     return ERROR_INSTALL_FAILURE;

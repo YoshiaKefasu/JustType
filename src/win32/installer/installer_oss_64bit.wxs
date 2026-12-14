@@ -136,6 +136,17 @@
          typing in other applications. -->
     <Property Id="REBOOT" Value="ReallySuppress" />
 
+    <!--
+       Force every file to be laid down, including when the copy would be a
+       version downgrade. Reinstalling an older build over a newer one is a
+       normal thing to do while comparing builds, and without this the file
+       copy is skipped for files whose installed version is higher, which
+       leaves the TIP DLLs missing after RemoveExistingProducts has removed
+       the previous product. "a" forces all files, "m" rewrites the machine
+       registry entries, "u"/"s" keep per-user and shortcut entries in sync.
+    -->
+    <Property Id="REINSTALLMODE" Value="amus" />
+
     <Upgrade Id="$(var.UpgradeCode)">
       <!-- Any installed version is an upgrade target. A plain overwrite must
            always work, including installing an older build on top of a newer
