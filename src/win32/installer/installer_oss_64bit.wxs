@@ -136,19 +136,18 @@
          typing in other applications. -->
     <Property Id="REBOOT" Value="ReallySuppress" />
 
-    <!--
-       TODO: Consider migrating to "MajorUpgrade" rule.
-       See https://github.com/google/mozc/issues/734#issuecomment-1524294119
-    -->
     <Upgrade Id="$(var.UpgradeCode)">
-      <UpgradeVersion Minimum="0.0.0.0" IncludeMinimum="yes" Maximum="$(var.JustTypeVersion)" IncludeMaximum="yes" OnlyDetect="no" Property="UPGRADING" />
-      <UpgradeVersion Minimum="$(var.JustTypeVersion)" IncludeMinimum="no" OnlyDetect="yes" Property="NEWERVERSIONDETECTED" />
+      <!-- Any installed version is an upgrade target. A plain overwrite must
+           always work, including installing an older build on top of a newer
+           one while comparing builds, so no upper bound and no "newer version
+           detected" rule: RemoveExistingProducts below uninstalls the previous
+           product before the new files are laid down. -->
+      <UpgradeVersion Minimum="0.0.0.0" IncludeMinimum="yes" OnlyDetect="no" Property="UPGRADING" />
     </Upgrade>
 
     <UI>
       <TextStyle Id="JustTypeFont" FaceName="Yu Gothic UI" Size="9" />
       <TextStyle Id="JustTypeFontTitle" FaceName="Yu Gothic UI" Size="11" Bold="yes" />
-      <Error Id="4000" Message="新しいバージョンの JustType が既にインストールされています。" />
 
       <!-- Installation progress.  The IME is a TSF module that every process
            loads at start-up, so the dialog below ends by offering a sign-out. -->
@@ -240,7 +239,6 @@
     <CustomAction Id="InstallJustTypeFirewallRules" DllEntry="InstallJustTypeFirewallRules" Execute="deferred" Impersonate="no" Return="ignore" BinaryRef="JustType_installer_helper.dll" />
     <CustomAction Id="InstallJustTypeFirewallRulesRollback" DllEntry="RemoveJustTypeFirewallRules" Execute="rollback" Impersonate="no" Return="ignore" BinaryRef="JustType_installer_helper.dll" />
     <CustomAction Id="RemoveJustTypeFirewallRules" DllEntry="RemoveJustTypeFirewallRules" Execute="deferred" Impersonate="no" Return="ignore" BinaryRef="JustType_installer_helper.dll" />
-    <CustomAction Id="NewerVersionError" Error="4000" />
     <CustomAction Id="LogOffCurrentUser" DllEntry="LogOffCurrentUser" Execute="immediate" Impersonate="yes" Return="ignore" BinaryRef="JustType_installer_helper.dll" />
 
     <!--
@@ -293,7 +291,6 @@
         needs to be callled before the InstallValidate action.
       -->
       <Custom Action="ShutdownServer" Before="InstallValidate" />
-      <Custom Action="NewerVersionError" After="FindRelatedProducts" Condition="NEWERVERSIONDETECTED" />
       <!--
         RemoveExistingProducts is scheduled right after InstallInitialize so
         that the previous product is fully uninstalled before any of the new
